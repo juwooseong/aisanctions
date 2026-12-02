@@ -1106,6 +1106,19 @@ body.dc-image-preview-lock {
   background: #334155;
 }
 
+/* 확대보기 ←/→ 키 이전/다음 이동 위치 표시 (헤더, 예: 3 / 12) */
+.dc-image-preview-nav-label {
+  flex: 0 0 auto;
+  color: #cbd5e1;
+  font-size: 12px;
+  font-weight: 700;
+  font-variant-numeric: tabular-nums;
+}
+
+.dc-image-preview-nav-label[hidden] {
+  display: none;
+}
+
 .dc-image-preview-body {
   flex: 1;
   min-height: 0;
@@ -1127,6 +1140,21 @@ body.dc-image-preview-lock {
   background-color: #0b1220;
 }
 
+/* 확대되어 스크롤이 생긴 이미지 : 마우스로 잡아 끌어 위치 이동 (jquery.document-classification.js mousedown) */
+.dc-image-preview-body.dc-preview-pannable {
+  cursor: grab;
+}
+
+.dc-image-preview-body.dc-preview-panning,
+.dc-image-preview-body.dc-preview-panning * {
+  cursor: grabbing;
+  user-select: none;
+}
+
+.dc-image-preview-img {
+  -webkit-user-drag: none; /* 이미지 끌어서 저장(기본 드래그) 방지 */
+}
+
 /* 미리보기 내용 가운데 정렬은 align/justify center 대신 margin: auto 로 처리
    - center 정렬은 내용이 영역보다 커지면(확대, 긴 전문) 위/왼쪽으로 넘친 부분이 스크롤로도 안 보임
    - margin: auto 는 여유가 있으면 가운데, 넘치면 0 이 되어 위/왼쪽 끝부터 스크롤 가능
@@ -1145,7 +1173,8 @@ body.dc-image-preview-lock {
   object-fit: contain;
   background: #fff;
   box-shadow: 0 0 0 1px rgba(148, 163, 184, 0.25);
-  transition: width 0.05s linear;
+  /* width transition 사용 안 함 : 확대/축소 직후 바뀐 크기로 스크롤 위치(마우스 기준)를 계산해야 하는데
+     transition 중에는 이전 크기가 읽혀 기준 지점이 어긋남 */
 }
 
 /* 텍스트(SWIFT 전문) 미리보기 흰 박스
@@ -1205,8 +1234,16 @@ body.dc-image-preview-lock {
   padding: 8px 12px 10px;
   border-top: 1px solid #1e293b;
   background: #111827;
-  color: #94a3b8;
-  font-size: 11px;
+  /* 하단 안내 문구(Ctrl + 휠 확대·축소, ←/→ 이전·다음) : 어두운 배경에서 잘 보이도록 밝은 색·크기 */
+  color: #e2e8f0;
+  font-size: 12px;
+}
+
+/* base.css 의 * { color:#383838; line-height:100% } 가 안쪽 span 에 직접 적용되어
+   부모(.dc-image-preview-meta) 색을 물려받지 못하고 어둡게(#383838) 보이던 문제 → 자식 요소에 다시 지정 */
+.dc-image-preview-meta * {
+  color: inherit;
+  line-height: 1.4;
 }
 
 .dc-image-preview-meta[hidden] {

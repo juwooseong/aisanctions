@@ -139,6 +139,7 @@
     showPerfStats: true,
     lazyThumbs: true,
     allowImagePreview: true,
+    allowPreviewNav: true, // 확대보기 ←/→ 키로 이전/다음 문서 이동 사용 여부
     showPreviewMeta: true,
     previewMetaMessage: 'Ctrl + 휠로 확대·축소',
     showRefNoBar: true,
@@ -309,6 +310,8 @@
       '    <div class="dc-image-preview-dialog" role="dialog" aria-modal="true" aria-label="이미지 미리보기">' +
       '      <div class="dc-image-preview-head">' +
       '        <div class="dc-image-preview-title" data-dc-preview-title></div>' +
+      // 이전/다음(←/→ 키) 이동 위치 표시 (예: 3 / 12), 이동할 문서가 1건이면 숨김
+      '        <span class="dc-image-preview-nav-label" data-dc-preview-nav-label title="← / → 키로 이전·다음 문서" hidden></span>' +
       '        <div class="dc-image-preview-tools">' +
       '          <button type="button" class="dc-image-preview-zoom-btn" data-dc-preview-zoom="out" title="축소">−</button>' +
       '          <span class="dc-image-preview-zoom-label" data-dc-preview-zoom-label>100%</span>' +
@@ -909,7 +912,8 @@
       e.preventDefault();
       e.stopPropagation();
       if (self.options.allowImagePreview === false) return;
-      self.openImagePreview(String($(this).data('pageId') || ''));
+      // 더블클릭한 카드를 넘겨 같은 목록 안에서 이전/다음 이동 순서를 만듦
+      self.openImagePreview(String($(this).data('pageId') || ''), this);
     });
 
     this.$root.on('click.dc', '[data-dc-preview-close]', function (e) {
@@ -930,13 +934,57 @@
       e.stopPropagation();
     });
 
+    // 확대보기 이미지 마우스 드래그로 위치 이동 (확대되어 스크롤이 생긴 경우만)
+    // - 마우스를 움직인 만큼 본문 스크롤을 반대로 이동 → 이미지를 잡고 끄는 것처럼 보임
+    // - 텍스트(SWIFT 전문)는 글자 선택/복사를 위해 제외
+    // - 이동/해제 이벤트는 document 에 걸어 본문 밖으로 마우스가 나가도 계속 동작
+    this.$root.on('mousedown.dc', '[data-dc-preview-body]', function (e) {
+      if (e.which !== 1) return; // 왼쪽 버튼만
+      var body = this;
+      if ($(e.target).closest('.dc-text-preview').length) return;
+      if (body.scrollWidth <= body.clientWidth && body.scrollHeight <= body.clientHeight) return;
+      // 스크롤바를 잡은 경우는 브라우저 기본 스크롤 동작에 맡김
+      if (e.target === body) {
+        var rect = body.getBoundingClientRect();
+        if (e.clientX - rect.left >= body.clientWidth || e.clientY - rect.top >= body.clientHeight) return;
+      }
+      e.preventDefault(); // 이미지 기본 드래그(끌어서 저장)·글자 선택 방지
+      var startX = e.pageX;
+      var startY = e.pageY;
+      var startLeft = body.scrollLeft;
+      var startTop = body.scrollTop;
+      $(body).addClass('dc-preview-panning');
+      $(document)
+        .off('mousemove.dcPreviewPan mouseup.dcPreviewPan')
+        .on('mousemove.dcPreviewPan', function (ev) {
+          body.scrollLeft = startLeft - (ev.pageX - startX);
+          body.scrollTop = startTop - (ev.pageY - startY);
+        })
+        .on('mouseup.dcPreviewPan', function () {
+          $(body).removeClass('dc-preview-panning');
+          $(document).off('mousemove.dcPreviewPan mouseup.dcPreviewPan');
+        });
+    });
+
     this._onPreviewKeydown = function (e) {
       if (e.key === 'Escape' || e.keyCode === 27) {
         self.closeImagePreview();
         return;
       }
-      if (!(e.ctrlKey || e.metaKey)) return;
       var key = e.key || '';
+      // ←/→ : 이전/다음 문서 (조합키 없이 누른 경우만)
+      // - 텍스트(전문) 미리보기에 포커스가 있으면 가로 스크롤에 양보, 입력칸은 커서 이동에 양보
+      if (!e.ctrlKey && !e.metaKey && !e.altKey && !e.shiftKey) {
+        var isPrev = key === 'ArrowLeft' || key === 'Left' || e.keyCode === 37;
+        var isNext = key === 'ArrowRight' || key === 'Right' || e.keyCode === 39;
+        if (isPrev || isNext) {
+          if ($(e.target).closest('.dc-text-preview, input, textarea, select').length) return;
+          e.preventDefault();
+          self._movePreview(isPrev ? -1 : 1);
+          return;
+        }
+      }
+      if (!(e.ctrlKey || e.metaKey)) return;
       if (key === '+' || key === '=' || e.keyCode === 187) {
         e.preventDefault();
         self._nudgePreviewZoom(1, PREVIEW_ZOOM_BUTTON);
@@ -952,7 +1000,8 @@
     this._onPreviewWheel = function (e) {
       if (!e.ctrlKey && !e.metaKey) return;
       e.preventDefault();
-      self._nudgePreviewZoom(e.deltaY > 0 ? -1 : 1, PREVIEW_ZOOM_STEP);
+      // 마우스 포인터 위치를 기준으로 확대/축소
+      self._nudgePreviewZoom(e.deltaY > 0 ? -1 : 1, PREVIEW_ZOOM_STEP, { x: e.clientX, y: e.clientY });
     };
 
     this.$root.on('dragstart.dc', '.dc-thumb-card', function (e) {
@@ -1030,7 +1079,9 @@
         self.state.thumbCache[pageId] = textToImageSrc(text);
         if ($(img).hasClass('dc-image-preview-img')) {
           // 확대보기가 아직 이 페이지를 보여주고 있으면 텍스트로 다시 표시
-          if (self.$imagePreview.attr('hidden') == null && img.parentNode) self.openImagePreview(pageId);
+          // (이전/다음 이동 순서는 유지해야 하므로 openImagePreview 대신 현재 페이지만 다시 그림,
+          //  다른 문서로 넘어가 이 <img> 가 화면에서 빠졌으면 parentNode 가 없어 무시)
+          if (self.$imagePreview.attr('hidden') == null && img.parentNode) self._renderPreviewPage(pageId);
         } else {
           img.src = self.state.thumbCache[pageId];
         }
@@ -1447,6 +1498,9 @@
   DocumentClassification.prototype._renderPreviewMeta = function () {
     if (!this.$imagePreview || !this.$imagePreview.length) return;
     var msg = this._previewMetaMessage();
+    // 이동할 문서가 2건 이상이면 ←/→ 키 안내 추가 (버튼이 없으므로 안내로 알림)
+    var nav = this.state.previewNav;
+    if (nav && nav.ids && nav.ids.length > 1) msg += ' · ← / → 키로 이전·다음 문서';
     var $meta = this.$imagePreview.find('[data-dc-preview-meta]');
     var $body = this.$imagePreview.find('[data-dc-preview-body]');
     if ($body.length) $body.attr('title', msg);
@@ -2099,22 +2153,23 @@
     }
   };
 
-  DocumentClassification.prototype._nudgePreviewZoom = function (direction, step) {
+  /** anchor : (선택) 확대/축소 기준 화면 좌표 { x: clientX, y: clientY }, 없으면 화면 중앙 기준 */
+  DocumentClassification.prototype._nudgePreviewZoom = function (direction, step, anchor) {
     var delta = (typeof step === 'number' ? step : PREVIEW_ZOOM_STEP) * (direction < 0 ? -1 : 1);
     var current = typeof this.state.previewZoom === 'number' ? this.state.previewZoom : 1;
-    this._setPreviewZoom(current + delta);
+    this._setPreviewZoom(current + delta, anchor);
   };
 
-  DocumentClassification.prototype._setPreviewZoom = function (zoom) {
+  DocumentClassification.prototype._setPreviewZoom = function (zoom, anchor) {
     var next = Math.round(Number(zoom) * 100) / 100;
     if (isNaN(next)) next = 1;
     next = Math.max(PREVIEW_ZOOM_MIN, Math.min(PREVIEW_ZOOM_MAX, next));
     this.state.previewZoom = next;
-    this._applyPreviewZoom();
+    this._applyPreviewZoom(anchor);
     return this;
   };
 
-  DocumentClassification.prototype._applyPreviewZoom = function () {
+  DocumentClassification.prototype._applyPreviewZoom = function (anchor) {
     if (!this.$imagePreview || !this.$imagePreview.length) return;
     var zoom = typeof this.state.previewZoom === 'number' ? this.state.previewZoom : 1;
     var baseW = this.state.previewBaseWidth || 0;
@@ -2142,6 +2197,22 @@
       cy = (body.scrollTop + body.clientHeight / 2) / body.scrollHeight;
     }
 
+    // 마우스 위치 기준 확대/축소 (Ctrl + 휠)
+    // - 마우스가 가리키던 지점이 내용(이미지/전문/플레이스홀더)의 몇 % 위치인지 기억했다가
+    //   크기 변경 후 그 지점이 다시 마우스 아래에 오도록 스크롤 보정
+    var anchorEl = anchor ? ($img[0] || $text[0] || $ph[0]) : null;
+    var fx = 0;
+    var fy = 0;
+    if (anchorEl && body) {
+      var before = anchorEl.getBoundingClientRect();
+      if (before.width > 0 && before.height > 0) {
+        fx = (anchor.x - before.left) / before.width;
+        fy = (anchor.y - before.top) / before.height;
+      } else {
+        anchorEl = null;
+      }
+    }
+
     if ($img.length && baseW > 0) {
       $img.css({
         width: Math.max(1, Math.round(baseW * zoom)) + 'px',
@@ -2163,8 +2234,14 @@
       $ph.css({ zoom: zoom });
     }
 
-    // 기억해 둔 중심 위치 비율로 스크롤 복원 (변경된 전체 크기 기준)
-    if (body) {
+    if (anchorEl && body) {
+      // 마우스 기준 : 기억한 지점의 새 화면 위치와 마우스 위치의 차이만큼 스크롤 이동
+      // (내용이 영역보다 작아지면 브라우저가 스크롤을 0 으로 제한 → 가운데 정렬 유지)
+      var after = anchorEl.getBoundingClientRect();
+      body.scrollLeft += (after.left + fx * after.width) - anchor.x;
+      body.scrollTop += (after.top + fy * after.height) - anchor.y;
+    } else if (body) {
+      // 버튼/단축키 : 기억해 둔 화면 중심 위치 비율로 스크롤 복원 (변경된 전체 크기 기준)
       body.scrollLeft = Math.max(0, cx * body.scrollWidth - body.clientWidth / 2);
       body.scrollTop = Math.max(0, cy * body.scrollHeight - body.clientHeight / 2);
     }
@@ -2173,6 +2250,12 @@
       .prop('disabled', zoom <= PREVIEW_ZOOM_MIN);
     this.$imagePreview.find('[data-dc-preview-zoom="in"]')
       .prop('disabled', zoom >= PREVIEW_ZOOM_MAX);
+
+    // 이미지가 영역보다 커서 스크롤이 생기면 손 모양 커서 (드래그로 위치 이동 가능 표시)
+    if (body) {
+      $(body).toggleClass('dc-preview-pannable',
+        !$text.length && (body.scrollWidth > body.clientWidth || body.scrollHeight > body.clientHeight));
+    }
   };
 
   DocumentClassification.prototype._measurePreviewBaseSize = function ($img) {
@@ -2191,12 +2274,112 @@
     this.state.previewBaseWidth = Math.max(1, Math.round(nw * ratio));
   };
 
-  DocumentClassification.prototype.openImagePreview = function (pageId) {
+  /**
+   * 확대보기 열기
+   * @param pageId 표시할 페이지
+   * @param cardEl (선택) 더블클릭한 카드 요소 : 이 카드가 있는 목록의 화면 순서로 이전/다음 이동
+   *               없으면 화면에서 같은 pageId 카드를 찾아 사용, 카드가 없으면 이동 버튼 숨김
+   */
+  DocumentClassification.prototype.openImagePreview = function (pageId, cardEl) {
     if (this.options.allowImagePreview === false) return this;
     if (!this.$imagePreview || !this.$imagePreview.length) return this;
+    var pid = String(pageId == null ? '' : pageId);
+    if (!this._findPage(pid)) return this;
+
+    // 이전/다음 이동 순서는 열 때 한 번만 만듦 (확대보기가 떠 있는 동안 뒤 목록은 바뀌지 않음)
+    this.state.previewNav = this._collectPreviewNav(pid, cardEl);
+
+    // 먼저 화면에 표시해야 본문 크기를 재서 이미지를 화면에 맞출 수 있음
+    this.$imagePreview.removeAttr('hidden');
+    this.$root.addClass('dc-preview-open');
+    $('body').addClass('dc-image-preview-lock');
+    $(document).off('keydown.dcPreview').on('keydown.dcPreview', this._onPreviewKeydown);
+    this._bindPreviewWheel(true);
+
+    this._renderPreviewPage(pid);
+    return this;
+  };
+
+  /** 더블클릭한 카드가 있는 목록(같은 부모 아래 카드들)의 화면 순서로 이동 대상 pageId 목록 생성 */
+  DocumentClassification.prototype._collectPreviewNav = function (pageId, cardEl) {
+    var self = this;
+    var $card = cardEl ? $(cardEl) : $();
+    if (!$card.length) {
+      $card = this.$root.find('.dc-thumb-card[data-page-id="' + cssEscape(pageId) + '"]').first();
+    }
+    var ids = [];
+    if (this.options.allowPreviewNav !== false && $card.length) {
+      $card.parent().children('.dc-thumb-card').each(function () {
+        var id = String($(this).data('pageId') || '');
+        if (id && self._findPage(id)) ids.push(id);
+      });
+    }
+    var index = ids.indexOf(pageId);
+    if (index < 0) {
+      ids = [pageId];
+      index = 0;
+    }
+    return { ids: ids, index: index, container: $card.length ? $card.parent()[0] : null };
+  };
+
+  /** 이전(-1)/다음(+1) 문서로 이동, 처음/끝이면 무시 */
+  DocumentClassification.prototype._movePreview = function (step) {
+    var nav = this.state.previewNav;
+    if (!nav || !this.$imagePreview || this.$imagePreview.attr('hidden') != null) return this;
+    var next = nav.index + step;
+    if (next < 0 || next >= nav.ids.length) return this;
+    nav.index = next;
+    this._renderPreviewPage(nav.ids[next]);
+    return this;
+  };
+
+  /** 헤더에 이동 위치(3 / 12) 표시, 이동할 문서가 1건이면 숨김 */
+  DocumentClassification.prototype._syncPreviewNav = function () {
+    var nav = this.state.previewNav;
+    var $label = this.$imagePreview.find('[data-dc-preview-nav-label]');
+    if (!nav || nav.ids.length < 2) {
+      $label.attr('hidden', true).text('');
+      return;
+    }
+    $label.removeAttr('hidden').text((nav.index + 1) + ' / ' + nav.ids.length);
+  };
+
+  /** 닫을 때 마지막으로 본 문서 카드가 뒤 목록에서 보이도록 스크롤 (선택 상태는 바꾸지 않음) */
+  DocumentClassification.prototype._revealPreviewCard = function (nav) {
+    if (!nav || !nav.container || !this.$root[0]) return;
+    var container = nav.container;
+    if (!$.contains(this.$root[0], container)) return; // 그 사이 목록이 다시 그려진 경우
+    var pid = nav.ids[nav.index];
+    var card = $(container).children('.dc-thumb-card').filter(function () {
+      return String($(this).data('pageId') || '') === pid;
+    })[0];
+    if (!card) return;
+    // scrollIntoView 는 팝업 바깥 페이지까지 스크롤할 수 있어 사용하지 않고,
+    // 컴포넌트 안의 스크롤 영역만 카드가 보이는 만큼 이동
+    var root = this.$root[0];
+    var r = card.getBoundingClientRect();
+    var el = card.parentNode;
+    while (el && el !== root && el.nodeType === 1) {
+      if (el.scrollWidth > el.clientWidth || el.scrollHeight > el.clientHeight) {
+        var c = el.getBoundingClientRect();
+        if (r.left < c.left) el.scrollLeft -= (c.left - r.left);
+        else if (r.right > c.right) el.scrollLeft += (r.right - c.right);
+        if (r.top < c.top) el.scrollTop -= (c.top - r.top);
+        else if (r.bottom > c.bottom) el.scrollTop += (r.bottom - c.bottom);
+        r = card.getBoundingClientRect();
+      }
+      el = el.parentNode;
+    }
+  };
+
+  /** 확대보기에 한 페이지 그리기 (열 때, 이전/다음 이동 시, 텍스트 원문 수신 후 다시 그릴 때) */
+  DocumentClassification.prototype._renderPreviewPage = function (pageId) {
     var page = this._findPage(pageId);
     if (!page) return this;
     var self = this;
+    this.state.previewPageId = page.pageId;
+
+    this._syncPreviewNav();
 
     var docLabel = this._docTypeDisplayLabel(page);
     var id = this._pageIdentity(page);
@@ -2232,17 +2415,20 @@
     }
 
     this.$imagePreview.find('[data-dc-preview-title]').text(title);
-    this.$imagePreview.find('[data-dc-preview-body]').html(bodyHtml);
+    var $body = this.$imagePreview.find('[data-dc-preview-body]');
+    $body.html(bodyHtml);
+    // 다른 문서로 넘어가면 스크롤을 처음(위/왼쪽)으로 되돌림 (배율은 아래에서 화면 맞춤으로 초기화)
+    if ($body[0]) {
+      $body[0].scrollTop = 0;
+      $body[0].scrollLeft = 0;
+    }
     this._renderPreviewMeta();
-    this.$imagePreview.removeAttr('hidden');
-    this.$root.addClass('dc-preview-open');
-    $('body').addClass('dc-image-preview-lock');
-    $(document).off('keydown.dcPreview').on('keydown.dcPreview', this._onPreviewKeydown);
-    this._bindPreviewWheel(true);
 
     var $img = this.$imagePreview.find('.dc-image-preview-img');
     if ($img.length) {
       var applyFit = function () {
+        // 빠르게 넘겨서 이전 문서 이미지가 늦게 로드된 경우 현재 화면 배율을 덮어쓰지 않도록 무시
+        if (!$img[0].parentNode || self.state.previewPageId !== page.pageId) return;
         self._measurePreviewBaseSize($img);
         self._setPreviewZoom(1);
       };
@@ -2257,13 +2443,21 @@
   DocumentClassification.prototype.closeImagePreview = function () {
     if (!this.$imagePreview || !this.$imagePreview.length) return this;
     if (this.$imagePreview.attr('hidden') != null) return this;
+    var nav = this.state.previewNav;
     this._bindPreviewWheel(false);
+    $(document).off('mousemove.dcPreviewPan mouseup.dcPreviewPan'); // 드래그 중 ESC 로 닫은 경우
     this.$imagePreview.attr('hidden', true);
-    this.$imagePreview.find('[data-dc-preview-body]').empty();
+    this.$imagePreview.find('[data-dc-preview-body]')
+      .removeClass('dc-preview-pannable dc-preview-panning')
+      .empty();
     this.$root.removeClass('dc-preview-open');
     $('body').removeClass('dc-image-preview-lock');
     this.state.previewZoom = 1;
     this.state.previewBaseWidth = 0;
+    this.state.previewNav = null;
+    this.state.previewPageId = null;
+    // 이전/다음으로 넘겨 본 마지막 문서가 뒤 목록에서 보이도록 스크롤
+    this._revealPreviewCard(nav);
     $(document).off('keydown.dcPreview');
     return this;
   };
@@ -4559,6 +4753,7 @@
       showPerfStats: this.options.showPerfStats,
       lazyThumbs: this.options.lazyThumbs,
       allowImagePreview: this.options.allowImagePreview !== false,
+      allowPreviewNav: this.options.allowPreviewNav !== false,
       showPreviewMeta: this.options.showPreviewMeta !== false,
       previewMetaMessage: this._previewMetaMessage(),
       showRefNoBar: this.options.showRefNoBar !== false,
