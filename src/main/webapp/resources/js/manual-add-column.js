@@ -51,11 +51,26 @@
 	// ---- "수기 추가" 입력칸 최대 글자수 ----
 	var MANUAL_COL_MAX_LEN = 200;
 
-	// ---- 입력값 저장소: { colId : { rowKey : 값 } }. rowKey는 "taskId_sanctionNo". ----
+	// ---- 입력값 저장소: { colId : { rowKey : 값 } }. rowKey는 "blGrpNo_taskId_sanctionNo". ----
 	window.extraManualColValues = window.extraManualColValues || {};
 
-	function manualColRowKey(inptTaskId, inptSanctionNo) {
-		return inptTaskId + '_' + inptSanctionNo;
+	// rowKey 구성 값 정규화: 비어 있으면(null/undefined/'') '0'.
+	// 추출되지 않은 항목(CMN)은 조회 데이터의 inptTaskId 가 비어 있고, common_detail.js(fn_setSanctionRst)는
+	// 그리드 데이터(row[10])에 0 을 넣는다. 그리드 쪽("0")과 저장 파라미터 쪽(null/'')이 같은 키가 되도록 맞춘다.
+	function normKeyPart(v) {
+		return (v === undefined || v === null || v === '') ? '0' : String(v);
+	}
+
+	// BL 그룹번호를 키에 포함: 추출 안 된 항목은 taskId 가 모두 0 이라 그룹이 달라도 "0_sanctionNo" 로
+	// 겹쳐, 한 그룹에서 입력한 값이 다른 그룹 같은 항목에도 보이고 저장되던 문제 방지.
+	function manualColRowKey(inptBlGrpNo, inptTaskId, inptSanctionNo) {
+		return normKeyPart(inptBlGrpNo) + '_' + normKeyPart(inptTaskId) + '_' + normKeyPart(inptSanctionNo);
+	}
+
+	// 그리드(globalSanctionRstListData)는 현재 선택된 BL 그룹 행만 담고 있으므로(fn_setSanctionRst),
+	// 그리드 행의 rowKey 는 현재 선택된 BL 그룹번호로 만든다.
+	function activeBlGrpNo() {
+		return $('#active_inptBlGrpNo').val();
 	}
 
 	// ---- "수기 추가" 입력 비활성화 기준 ----
@@ -77,7 +92,7 @@
 		if (arr !== loadedRowMapSrc) {
 			loadedRowMap = {};
 			for (var i = 0; i < arr.length; i++) {
-				loadedRowMap[manualColRowKey(arr[i].inptTaskId, arr[i].inptSanctionNo)] = arr[i];
+				loadedRowMap[manualColRowKey(arr[i].inptBlGrpNo, arr[i].inptTaskId, arr[i].inptSanctionNo)] = arr[i];
 			}
 			loadedRowMapSrc = arr;
 		}
@@ -85,7 +100,7 @@
 	}
 
 	// 해당 행의 "수기 추가" 입력을 막을지 조회 데이터 기준으로 판단한다.
-	// (taskId/sanctionNo 가 비어 0 으로 바뀐 행 등 조회 데이터와 매칭되지 않는 행은 입력 가능으로 둔다)
+	// (조회 데이터와 매칭되지 않는 행은 입력 가능으로 둔다)
 	function isManualColDisabledRow(rowKey) {
 		if (!MANUAL_COL_DISABLE_RULE.field) { return false; }
 		var src = findLoadedSanctionRow(rowKey);
@@ -126,7 +141,7 @@
 				for (var i = 0; i < list.length; i++) {
 					if (String(list[i][8]) !== String(mappedSanctionNo)) { continue; }
 
-					var targetRowKey = manualColRowKey(list[i][10], list[i][8]);
+					var targetRowKey = manualColRowKey(activeBlGrpNo(), list[i][10], list[i][8]);
 					// 비활성화된 행에는 국가코드를 자동으로 넣지 않는다.
 					if (isManualColDisabledRow(targetRowKey)) { continue; }
 					if (!window.extraManualColValues[colId]) {
@@ -155,11 +170,21 @@
 		applyNationCdAutoSetForManualCol(ele.value, colId, rowKey);
 	};
 
-	// 서버에서 조회해온 sanctionRst 데이터에 이미 저장된 "수기 추가" 값이 있으면
-	// 그 개수만큼 extraManualCols를 미리 채워 자동으로 컬럼이 노출되게 한다.
-	function ensureColsFromLoadedData() {
+	// 입력값 저장소를 마지막으로 맞춘 조회 데이터 배열. 같은 배열이면(BL 탭 이동, 컬럼 추가/삭제 등)
+	// 다시 맞추지 않아 아직 저장 안 한 입력값을 지우지 않는다.
+	var syncedSanctionRstSrc = null;
+
+	// 조회 데이터(sanctionRst)가 새로 로드되면(최초 로드, 임시저장 후 재조회 fn_getReBLData 등)
+	// 입력값 저장소를 DB 값(itmInptHndgAdd1~3Txt) 기준으로 다시 채운다.
+	// - 저장된 값이 있는 순번만큼 "수기 추가" 컬럼을 자동으로 늘린다(이미 떠 있는 컬럼은 줄이지 않음).
+	// - 기존 저장소 값은 버리고 DB 값으로 덮어쓴다. 임시저장 시 서버가 미추출 항목에 행을 새로 만들면서
+	//   taskId 가 바뀌어(0 → 그룹내 가장 빠른 이미지) rowKey 도 바뀌므로, 예전 키로 남은 값으로는
+	//   재조회 화면에 값이 안 보인다. (원본 "수기입력"도 재조회 시 DB 값으로 다시 그리는 것과 동일)
+	// 반환값: 컬럼이 늘어났으면 true (그리드 컬럼 구성을 다시 만들어야 함)
+	function syncFromLoadedData() {
 		var arr = (window.$globaObjlData && window.$globaObjlData.sanctionRst) ? window.$globaObjlData.sanctionRst : [];
-		if (!arr || arr.length === 0) { return; }
+		if (arr === syncedSanctionRstSrc) { return false; }
+		syncedSanctionRstSrc = arr;
 
 		var needed = 0;
 		for (var i = 0; i < arr.length; i++) {
@@ -168,26 +193,27 @@
 			else if (row.itmInptHndgAdd2Txt) { needed = Math.max(needed, 2); }
 			else if (row.itmInptHndgAdd1Txt) { needed = Math.max(needed, 1); }
 		}
-		if (needed === 0) { return; }
 		if (needed > MANUAL_COL_MAX_CNT) { needed = MANUAL_COL_MAX_CNT; }
 
+		var added = false;
 		while (extraManualCols.length < needed) {
 			extraManualColSeq++;
 			extraManualCols.push({ colId: 'manualCol' + extraManualColSeq });
+			added = true;
 		}
 
+		window.extraManualColValues = {};
 		for (var p = 0; p < extraManualCols.length; p++) {
 			var colId = extraManualCols[p].colId;
-			if (!window.extraManualColValues[colId]) { window.extraManualColValues[colId] = {}; }
+			var vals = {};
 			for (var j = 0; j < arr.length; j++) {
 				var r = arr[j];
-				var key = manualColRowKey(r.inptTaskId, r.inptSanctionNo);
-				var val = (p === 0 ? r.itmInptHndgAdd1Txt : (p === 1 ? r.itmInptHndgAdd2Txt : r.itmInptHndgAdd3Txt)) || '';
-				if (window.extraManualColValues[colId][key] === undefined) {
-					window.extraManualColValues[colId][key] = val;
-				}
+				var key = manualColRowKey(r.inptBlGrpNo, r.inptTaskId, r.inptSanctionNo);
+				vals[key] = (p === 0 ? r.itmInptHndgAdd1Txt : (p === 1 ? r.itmInptHndgAdd2Txt : r.itmInptHndgAdd3Txt)) || '';
 			}
+			window.extraManualColValues[colId] = vals;
 		}
+		return added;
 	}
 
 	// fnHtmlEscape는 common_detail.js가 전역으로 이미 정의해 둔 유틸을 그대로 재사용한다.
@@ -205,7 +231,7 @@
 			if (type !== 'display') { return ''; }
 			var inptSanctionNo = row[8];
 			var inptTaskId = row[10];
-			var rowKey = manualColRowKey(inptTaskId, inptSanctionNo);
+			var rowKey = manualColRowKey(activeBlGrpNo(), inptTaskId, inptSanctionNo);
 			var saved = (window.extraManualColValues[colId] && window.extraManualColValues[colId][rowKey]) ? window.extraManualColValues[colId][rowKey] : '';
 
 			// 읽기전용 모드(결재자 화면)에서는 원본 "수기입력" 컬럼과 동일하게 입력칸 없이
@@ -376,7 +402,11 @@
 	// 항목심사 DataTable을 (재)생성한다. 기존 인스턴스가 있으면 destroy 후 다시 만든다.
 	// common_detail.js의 fn_dataTableComplete()가 원본 13컬럼짜리 테이블을 이미 한 번
 	// 만들어 둔 상태에서 호출되므로(아래 몽키패치 참고), 그 인스턴스를 우리 컬럼 구성으로 교체한다.
+	// 항목심사 그리드가 이 파일의 컬럼 구성으로 한 번이라도 만들어졌는지
+	var manualTableBuilt = false;
+
 	function rebuildSanctionTable() {
+		manualTableBuilt = true;
 		if (window.globalSanctionRstListTable) {
 			window.globalSanctionRstListTable.destroy();
 			$(window.globalSanctionRstTableId).empty();
@@ -448,8 +478,8 @@
 	var _origDataTableComplete = window.fn_dataTableComplete;
 	if (typeof _origDataTableComplete === 'function') {
 		window.fn_dataTableComplete = function () {
-			// 원본 데이터에 이미 저장된 "수기 추가" 값이 있으면 미리 컬럼 수를 맞춰둔다.
-			ensureColsFromLoadedData();
+			// 원본 데이터에 이미 저장된 "수기 추가" 값이 있으면 미리 컬럼 수를 맞추고 값을 채워둔다.
+			syncFromLoadedData();
 			// 원본: 안전왓치/전달정보/TotalText/항목심사(13컬럼 고정) 4개 테이블을 그대로 생성.
 			var ret = _origDataTableComplete.apply(this, arguments);
 			// 항목심사 테이블만 우리 컬럼 구성(수기추가 N개 포함)으로 즉시 재생성.
@@ -458,9 +488,25 @@
 		};
 	}
 
-	// 2) fn_setTmpParam: 원본 호출로 만들어진 저장 파라미터에 "수기 추가" 값(Add1/2/3)만 덧붙인다.
-	//    (원본은 sanctionList의 각 항목에 inptTaskId/inptSanctionNo를 이미 채워서 반환하므로,
-	//     그 값으로 rowKey를 다시 계산해 저장소에서 값을 읽어오면 된다.)
+	// 2) fn_setSanctionRst: 임시저장 후 재조회(fn_getReBLData)는 fn_dataTableComplete 없이 조회 데이터만
+	//    바꾸고 fn_setSanctionRst 로 그리드를 다시 그린다. 그때 입력값 저장소를 새 조회 데이터(DB 값)로
+	//    맞춘 뒤 원본을 호출한다. 컬럼이 늘어나면(다른 사용자가 더 많은 컬럼을 저장한 경우 등) 그리드도 다시 만든다.
+	//    우리 컬럼 구성의 그리드가 아직 없으면(fn_dataTableComplete 진행 중) 재생성은 하지 않는다.
+	var _origSetSanctionRst = window.fn_setSanctionRst;
+	if (typeof _origSetSanctionRst === 'function') {
+		window.fn_setSanctionRst = function () {
+			var added = syncFromLoadedData();
+			if (added && manualTableBuilt) {
+				rebuildSanctionTable();
+			}
+			return _origSetSanctionRst.apply(this, arguments);
+		};
+	}
+
+	// 3) fn_setTmpParam: 원본 호출로 만들어진 저장 파라미터에 "수기 추가" 값(Add1/2/3)만 덧붙인다.
+	//    (원본은 sanctionList의 각 항목에 inptBlGrpNo/inptTaskId/inptSanctionNo를 이미 채워서 반환하므로,
+	//     그 값으로 rowKey를 다시 계산해 저장소에서 값을 읽어오면 된다.
+	//     추출 안 된 항목은 inptTaskId 가 null/'' 로 오지만 manualColRowKey 가 '0' 으로 맞춰 그리드 키와 같아진다.)
 	var _origSetTmpParam = window.fn_setTmpParam;
 	if (typeof _origSetTmpParam === 'function') {
 		window.fn_setTmpParam = function () {
@@ -469,7 +515,7 @@
 			if (params && params.sanctionList) {
 				for (var i = 0; i < params.sanctionList.length; i++) {
 					var obj = params.sanctionList[i];
-					var rowKey = manualColRowKey(obj.inptTaskId, obj.inptSanctionNo);
+					var rowKey = manualColRowKey(obj.inptBlGrpNo, obj.inptTaskId, obj.inptSanctionNo);
 					var vals = ['', '', ''];
 					for (var p = 0; p < extraManualCols.length && p < 3; p++) {
 						var colId = extraManualCols[p].colId;

@@ -227,7 +227,7 @@
 <!-- 수기입력 동적 컬럼(수기 추가): 결재자 화면은 조회 전용이므로 컬럼 추가/삭제(+/-)는 비활성화하고
      심사자가 저장해둔 값만 읽기전용으로 보여준다. -->
 <script>window.MANUAL_COL_READONLY = true;</script>
-<script src="${ctx_res}/js/manual-add-column.js"></script>
+<script src="${ctx_res}/js/manual-add-column.js?v=20261204"></script>
 <!-- 어노테이션(형광펜/핀)도 결재자 화면에서는 조회 전용: 저장된 내용만 보여주고 편집은 막는다. -->
 <script>window.ANNO_READONLY = true;</script>
 <script src="${ctx_res}/js/annotation-host.js"></script>
