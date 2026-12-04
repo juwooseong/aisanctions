@@ -419,7 +419,11 @@ function fn_init_draw_image(_inptBlGrpNo, _imexHisCd, _inptTaskId, _spdKind, _in
 	}
 
 	cur_image_info_list = fn_get_image_info_for_menu();
-	
+
+	// SWIFT(01) 문서는 텍스트 전문이라 원본 크기가 없으므로 원문보기(화면맞춤/원본 크기) 버튼 숨김
+	// (버튼이 없는 다른 상세 화면은 영향 없음)
+	$('#viewModeBtn').toggle(_imexHisCd != "01");
+
 	canvas.width = canvas_width_global;
 	canvas.height = canvas_height_global;
 
