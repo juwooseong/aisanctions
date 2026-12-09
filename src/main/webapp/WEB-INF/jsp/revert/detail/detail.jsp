@@ -153,6 +153,8 @@
 							<div class="tbTop">
 								<strong>항목심사</strong>
 								<span class="revertDetailDiscription">한글, 한문, 전각문자, 개행문자 등은 지원하지 않습니다.</span>
+								<%-- 항목내용 없는 행 접기/펼치기 (item-content-toggle.js) --%>
+								<button type="button" id="btnToggleEmptyCtt" class="btn btn-sm btn-outline-secondary item-ctt-toggle-btn" title="항목내용이 없는 행 접기/펼치기">▲ 내용 없는 항목 접기</button>
 							</div>
 							<div class="tbCon tbCon-detail">
 								<table class="table table-responsive-sm width-100" id="sanctionRstTable"></table>
@@ -269,6 +271,8 @@
 <!-- 심사자 화면은 "수기 추가" 입력/편집이 가능해야 하므로 읽기전용이 아니다. -->
 <script>window.MANUAL_COL_READONLY = false;</script>
 <script src="${ctx_res}/js/manual-add-column.js?v=20261204"></script>
+<!-- 항목심사 그리드 항목내용 없는 행 접기/펼치기 (이 화면 전용) -->
+<script src="${ctx_res}/js/revert/item-content-toggle.js?v=20261209"></script>
 <script src="${ctx_res}/js/revert/genesis.js?v=20261202"></script>
 <script src="${ctx_res}/js/annotation-host.js?v=20261111a"></script>
 <!-- 문서분류 일괄변경 팝업 옵션: showBlPrefix=false 면 BL 탭/콤보에 'BL' 없이 번호만 표시 -->
