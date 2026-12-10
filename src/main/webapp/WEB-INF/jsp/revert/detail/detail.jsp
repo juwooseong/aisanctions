@@ -12,7 +12,7 @@
 <link rel="stylesheet" type="text/css" href="${ctx_res}/css/common.css"/>
 <link rel="stylesheet" type="text/css" href="${ctx_res}/css/custom_style.css?v=20260815e"/>
 <link rel="stylesheet" type="text/css" href="${ctx_res}/css/theme_mockup.css?v=20261210a"/>
-<link rel="stylesheet" type="text/css" href="${ctx_res}/css/annotation.css?v=20260815b"/>
+<link rel="stylesheet" type="text/css" href="${ctx_res}/css/annotation.css?v=20261210b"/>
 
 <%@include file="/WEB-INF/jsp/common/datatable.jsp"%>
 <%@include file="/WEB-INF/jsp/common/nacrd.jsp"%>
@@ -113,6 +113,10 @@
 						</button>
 					</span>
 					<span class="r">
+						<%-- 이미지 위 형광펜·핀 도구(#annoToolbar) 보이기/숨기기 (anno-toolbar-toggle.js, Alt+H) --%>
+						<button type="button" class="btn btn-sm btn-info P-1 mt-1" id="annoToolbarToggle" title="형광펜·핀 도구 숨기기 (Alt+H)" aria-pressed="false">
+							<i class="fa fa-eye-slash fa-lg"></i>
+						</button>
 						<button type="button" class="btn btn-sm btn-info P-1 mt-1" id="docClassBatchBtn" title="문서분류 일괄변경">
 							<i class="fa fa-th fa-lg"></i>
 						</button>
@@ -275,6 +279,8 @@
 <script src="${ctx_res}/js/revert/item-content-toggle.js?v=20261209"></script>
 <script src="${ctx_res}/js/revert/genesis.js?v=20261202"></script>
 <script src="${ctx_res}/js/annotation-host.js?v=20261111a"></script>
+<!-- 형광펜·핀 툴바 접기/펼치기 (이 화면 전용, annotation-host.js 다음에 로드) -->
+<script src="${ctx_res}/js/revert/anno-toolbar-toggle.js?v=20261210b"></script>
 <!-- 문서분류 일괄변경 팝업 옵션: showBlPrefix=false 면 BL 탭/콤보에 'BL' 없이 번호만 표시 -->
 <script>window.DOC_CLASS_OPTIONS = { showBlPrefix: false };</script>
 <%@include file="/WEB-INF/jsp/common/document-classification-modal.jsp"%>

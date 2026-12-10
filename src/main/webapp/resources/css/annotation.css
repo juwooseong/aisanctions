@@ -37,6 +37,11 @@
 .anno-toolbar.pin-on .anno-marker-palette {
   display: flex;
 }
+/* 형광펜·핀 도구 숨김 (revert/detail 전용, js/revert/anno-toolbar-toggle.js — 하단 도구 줄의 #annoToolbarToggle)
+ * 이미지를 가리지 않도록 툴바 전체를 숨김 */
+.anno-toolbar.anno-collapsed {
+  display: none !important;
+}
 .anno-swatch {
   width: 16px;
   height: 16px;
