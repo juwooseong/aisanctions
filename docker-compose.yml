@@ -35,5 +35,57 @@ services:
       - ./sql/32_urgent_review_mig.sql:/container-entrypoint-initdb.d/23_urgent_review_mig.sql
       - ./sql/33_home_menu_mig.sql:/container-entrypoint-initdb.d/24_home_menu_mig.sql
 
+  # ---------------------------------------------------------------------------
+  # 앱(WAS) + 이미지 Mock — IntelliJ 로 서버를 띄우지 않고 수정사항을 배포해 확인하는 로컬 용도
+  # (운영 JEUS 배포와 무관). profiles: app 이라 db-start.bat(docker compose up -d)에는 포함되지 않는다.
+  #   기동 : scripts\app-start.bat   (= docker compose --profile app up -d app img-mock, Oracle 은 별도 기동)
+  #   배포 : scripts\app-deploy.bat  (WAR 빌드 → Docker용 설정 반영 → 컨테이너에 ROOT.war 로 배포)
+  #   로그 : scripts\app-logs.bat     정지 : scripts\app-stop.bat
+  # 자세한 내용은 docker/README.md 참고.
+  # ---------------------------------------------------------------------------
+  app:
+    image: tomcat:9.0-jdk21-temurin          # 로컬 개발환경(D:\aisanction: Tomcat 9.0 + JDK 21)과 동일 계열
+    container_name: aisanction-app
+    profiles: ["app"]
+    restart: unless-stopped
+    depends_on:
+      - img-mock
+    # DB 는 호스트에 열린 1521 포트로 접속한다 (host.docker.internal).
+    # 지금 쓰는 Oracle 컨테이너(aisanction-oracle)가 다른 compose 프로젝트(ta_ui-master)에서 떠 있어도,
+    # 이 파일의 oracle 서비스로 떠 있어도 똑같이 동작하게 하기 위함 (app-start 는 oracle 을 기동하지 않음)
+    extra_hosts:
+      - "host.docker.internal:host-gateway"
+    ports:
+      - "8080:8080"
+    environment:
+      TZ: Asia/Seoul
+      CATALINA_OPTS: "-Xms512m -Xmx1536m -Dfile.encoding=UTF-8 -Duser.timezone=Asia/Seoul"
+    volumes:
+      # ROOT.war 배포 위치 (app-deploy 가 docker cp 로 넣으면 Tomcat autoDeploy 가 재배포)
+      - app_webapps:/usr/local/tomcat/webapps
+      # 파일 업로드/매뉴얼 경로 (docker/app/system.properties.override 의 upload.path 등)
+      - app_files:/data/files
+
+  img-mock:
+    image: eclipse-temurin:8-jre             # img-mock-springboot (Spring Boot 2.7, Java 8)
+    container_name: aisanction-img-mock
+    profiles: ["app"]
+    restart: unless-stopped
+    working_dir: /app
+    command: ["java", "-jar", "/app/img-mock-server.jar"]
+    environment:
+      TZ: Asia/Seoul
+      IMG_MOCK_HOST: 0.0.0.0                 # 기본값 127.0.0.1 이면 다른 컨테이너(app)에서 접속 불가
+      IMG_MOCK_PORT: "10917"
+      IMG_MOCK_IMAGE_DIR: /app/images
+      IMG_MOCK_SWIFT_SAMPLE: /app/sample.txt
+    volumes:
+      # 별도 저장소(D:\aisanction\workspace\img-mock-springboot)의 빌드 jar 와 이미지/전문 폴더를 그대로 사용
+      - ../img-mock-springboot/target/img-mock-server-1.0.0.jar:/app/img-mock-server.jar:ro
+      - ../img-mock-springboot/images:/app/images
+      - ../img-mock-springboot/sample.txt:/app/sample.txt:ro
+
 volumes:
   oracle_data:
+  app_webapps:
+  app_files:
