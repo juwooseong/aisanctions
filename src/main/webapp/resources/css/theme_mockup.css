@@ -946,17 +946,22 @@ input.form-control.itm-inpt-hndg-inp {
   color: #334155 !important;
 }
 
-/* 헤더는 고정, 본문만 넘칠 때 세로 스크롤 (목록 그리드와 동일) */
+/* 헤더는 고정, 본문만 넘칠 때 세로 스크롤 (목록 그리드와 동일)
+ * 헤더 스크롤바는 보이지 않게만 하고 자리(폭)는 남긴다.
+ * style.css 가 #sanctionRstTable 헤더/본문 모두 overflow-y:scroll 로 스크롤바 자리를 만들어 헤더 폭을 본문과 맞추는데,
+ * 예전처럼 scrollbar-width:none / ::-webkit-scrollbar width:0 으로 자리까지 없애면 헤더 표가 본문보다
+ * 스크롤바 폭(약 15px)만큼 넓어져 컬럼명과 데이터 열이 어긋난다 (너비 자동인 수기입력 열 이후 15px 밀림).
+ * overflow:hidden 인 다른 그리드 헤더는 스크롤바 자체가 없으므로 영향 없음. */
 body .tbWrap .tbCon .dataTables_wrapper .dataTables_scroll div.dataTables_scrollHead,
 body .dataTables_scroll div.dataTables_scrollHead {
   overflow: hidden !important;
-  scrollbar-width: none;
+  scrollbar-color: transparent transparent;
 }
 body .tbWrap .tbCon .dataTables_wrapper .dataTables_scroll div.dataTables_scrollHead::-webkit-scrollbar,
-body .dataTables_scroll div.dataTables_scrollHead::-webkit-scrollbar {
-  display: none;
-  width: 0;
-  height: 0;
+body .tbWrap .tbCon .dataTables_wrapper .dataTables_scroll div.dataTables_scrollHead::-webkit-scrollbar-thumb,
+body .dataTables_scroll div.dataTables_scrollHead::-webkit-scrollbar,
+body .dataTables_scroll div.dataTables_scrollHead::-webkit-scrollbar-thumb {
+  background: transparent;
 }
 body .tbWrap .tbCon .dataTables_wrapper .dataTables_scroll div.dataTables_scrollBody,
 body .dataTables_scroll div.dataTables_scrollBody {

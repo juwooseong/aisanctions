@@ -11,7 +11,7 @@
 <link rel="stylesheet" type="text/css" href="${ctx_res}/css/jquery-ui.css"/>
 <link rel="stylesheet" type="text/css" href="${ctx_res}/css/common.css"/>
 <link rel="stylesheet" type="text/css" href="${ctx_res}/css/custom_style.css?v=20260815e"/>
-<link rel="stylesheet" type="text/css" href="${ctx_res}/css/theme_mockup.css?v=20260816m"/>
+<link rel="stylesheet" type="text/css" href="${ctx_res}/css/theme_mockup.css?v=20261210a"/>
 <link rel="stylesheet" type="text/css" href="${ctx_res}/css/annotation.css?v=20260815b"/>
 
 <%@include file="/WEB-INF/jsp/common/datatable.jsp"%>
