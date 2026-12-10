@@ -4,3 +4,7 @@ target/
 .vscode/
 *.log
 *.iml
+
+# 로컬 개발 도구 설정 (Claude Code / MCP)
+.mcp.json
+CLAUDE.md
