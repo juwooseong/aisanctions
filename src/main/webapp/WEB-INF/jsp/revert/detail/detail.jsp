@@ -281,6 +281,8 @@
 <script src="${ctx_res}/js/annotation-host.js?v=20261111a"></script>
 <!-- 형광펜·핀 툴바 접기/펼치기 (이 화면 전용, annotation-host.js 다음에 로드) -->
 <script src="${ctx_res}/js/revert/anno-toolbar-toggle.js?v=20261210b"></script>
+<!-- 이미지 회전 : 하이라이트·형광펜·핀 함께 회전 + 회전 방향 유지 (이 화면 전용, annotation-host.js 다음에 로드) -->
+<script src="${ctx_res}/js/revert/img-rotate.js?v=20261211a"></script>
 <!-- 문서분류 일괄변경 팝업 옵션: showBlPrefix=false 면 BL 탭/콤보에 'BL' 없이 번호만 표시 -->
 <script>window.DOC_CLASS_OPTIONS = { showBlPrefix: false };</script>
 <%@include file="/WEB-INF/jsp/common/document-classification-modal.jsp"%>
