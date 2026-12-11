@@ -12,7 +12,7 @@
 <link rel="stylesheet" type="text/css" href="${ctx_res}/css/common.css"/>
 <link rel="stylesheet" type="text/css" href="${ctx_res}/css/custom_style.css?v=20260815e"/>
 <link rel="stylesheet" type="text/css" href="${ctx_res}/css/theme_mockup.css?v=20261210a"/>
-<link rel="stylesheet" type="text/css" href="${ctx_res}/css/annotation.css?v=20261210b"/>
+<link rel="stylesheet" type="text/css" href="${ctx_res}/css/annotation.css?v=20261211"/>
 
 <%@include file="/WEB-INF/jsp/common/datatable.jsp"%>
 <%@include file="/WEB-INF/jsp/common/nacrd.jsp"%>
@@ -112,7 +112,7 @@
 							<i class="fa fa-angle-double-right fa-lg"></i>
 						</button>
 					</span>
-					<span class="r">
+					<span class="r img-tool-r">
 						<%-- 이미지 위 형광펜·핀 도구(#annoToolbar) 보이기/숨기기 (anno-toolbar-toggle.js, Alt+H) --%>
 						<button type="button" class="btn btn-sm btn-info P-1 mt-1" id="annoToolbarToggle" title="형광펜·핀 도구 숨기기 (Alt+H)" aria-pressed="false">
 							<i class="fa fa-eye-slash fa-lg"></i>

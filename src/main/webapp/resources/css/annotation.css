@@ -42,6 +42,21 @@
 .anno-toolbar.anno-collapsed {
   display: none !important;
 }
+
+/* 이미지 하단 도구 버튼 줄 (revert/detail 전용, detail.jsp 의 span.r.img-tool-r)
+ * 도구 버튼이 7개로 늘어 25% 폭에서 두 줄로 넘어가던 문제 → 버튼 폭만큼만 차지하고 한 줄·같은 간격으로 정렬
+ * (남는 폭은 페이징 영역이 줄어들어 흡수, 색상·테두리 변경 없음) */
+.section_cate .footBt .r.img-tool-r {
+  flex: 0 0 auto;
+  width: auto;
+  display: flex;
+  align-items: center;
+  justify-content: flex-end;
+  gap: 4px;
+}
+.section_cate .footBt .r.img-tool-r .btn {
+  margin: 0;
+}
 .anno-swatch {
   width: 16px;
   height: 16px;
