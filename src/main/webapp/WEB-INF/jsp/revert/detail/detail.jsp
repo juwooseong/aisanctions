@@ -157,8 +157,8 @@
 							<div class="tbTop">
 								<strong>항목심사</strong>
 								<span class="revertDetailDiscription">한글, 한문, 전각문자, 개행문자 등은 지원하지 않습니다.</span>
-								<%-- 항목내용 없는 행 접기/펼치기 (item-content-toggle.js) --%>
-								<button type="button" id="btnToggleEmptyCtt" class="btn btn-sm btn-outline-secondary item-ctt-toggle-btn" title="항목내용이 없는 행 접기/펼치기">▲ 내용 없는 항목 접기</button>
+								<%-- 항목내용·수기입력·수기 추가 모두 없는 행 접기/펼치기 (item-content-toggle.js) --%>
+								<button type="button" id="btnToggleEmptyCtt" class="btn btn-sm btn-outline-secondary item-ctt-toggle-btn" title="항목내용·수기입력·수기 추가가 모두 없는 행 접기/펼치기">▲ 내용 없는 항목 접기</button>
 							</div>
 							<div class="tbCon tbCon-detail">
 								<table class="table table-responsive-sm width-100" id="sanctionRstTable"></table>
@@ -276,7 +276,7 @@
 <script>window.MANUAL_COL_READONLY = false;</script>
 <script src="${ctx_res}/js/manual-add-column.js?v=20261204"></script>
 <!-- 항목심사 그리드 항목내용 없는 행 접기/펼치기 (이 화면 전용) -->
-<script src="${ctx_res}/js/revert/item-content-toggle.js?v=20261209"></script>
+<script src="${ctx_res}/js/revert/item-content-toggle.js?v=20261211a"></script>
 <script src="${ctx_res}/js/revert/genesis.js?v=20261202"></script>
 <script src="${ctx_res}/js/annotation-host.js?v=20261111a"></script>
 <!-- 형광펜·핀 툴바 접기/펼치기 (이 화면 전용, annotation-host.js 다음에 로드) -->

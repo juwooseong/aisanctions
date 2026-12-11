@@ -1,12 +1,20 @@
 /* ============================================================================
  * item-content-toggle.js
  * ----------------------------------------------------------------------------
- * 항목심사 그리드(#sanctionRstTable) "항목내용 없는 행 접기/펼치기" — 분리 애드온.
+ * 항목심사 그리드(#sanctionRstTable) "항목내용·수기입력·수기 추가 없는 행 접기/펼치기" — 분리 애드온.
  * revert/detail/detail.jsp 에서만 로드한다 (common_detail.js / manual-add-column.js 무수정).
  *
  * 동작:
- *   - 그리드가 그려질 때마다(draw.dt) "항목내용"(원본 데이터 배열 [3])이 비어 있거나 공백뿐인
+ *   - 그리드가 그려질 때마다(draw.dt), 그리고 접기 버튼으로 접을 때 "항목내용"(원본 데이터 배열 [3])과
+ *     "수기입력", "수기 추가" 컬럼(manual-add-column.js, 여러 개면 전부)이 모두 비어 있거나 공백뿐인
  *     행에 .row-empty-ctt 클래스를 붙인다.
+ *     → 항목내용·수기입력·수기 추가 중 하나라도 값이 있는 행은 접어도 보인다.
+ *     "수기 추가"도 행의 입력칸(.manual-col-input) 현재 값을 읽는다 (disabled 칸의 저장된 값 포함).
+ *     수기입력은 사용자가 입력·수정한 값이 반영되도록 행의 입력칸(.itm-inpt-hndg-inp) 현재 값을 읽는다
+ *     (원본 데이터 [4]는 조회 시점 값으로 만든 <input> HTML 이라 입력 내용이 반영되지 않음).
+ *     입력칸이 없는 화면 상태(globalCallType != "A")에서는 [4]의 글자를 그대로 쓴다.
+ *     입력 중에는 다시 판정하지 않는다 (접힌 상태에서 수기입력을 지워도 고치던 행이 바로 사라지지 않게,
+ *     다음 접기/그리드 다시 그리기 때 반영).
  *   - 접기 버튼(#btnToggleEmptyCtt)은 그리드 영역(.tbCon-detail)에 .hide-empty-ctt 클래스만
  *     켜고 끈다. CSS 로 .row-empty-ctt 행을 display:none 처리한다.
  *   - 기본은 펼침(전체 표시). 접힘 상태는 화면이 열려 있는 동안 BL 탭 이동, 임시저장 후 재조회,
@@ -31,9 +39,12 @@
 	var EMPTY_ROW_CLASS = 'row-empty-ctt';   // 항목내용 없는 행
 	var COLLAPSED_CLASS = 'hide-empty-ctt';  // 그리드 영역: 접힘 상태
 	var CTT_DATA_IDX = 3;                    // 원본 데이터 배열에서 "항목내용" 위치 (fn_setSanctionRst)
+	var HNDG_DATA_IDX = 4;                   // 원본 데이터 배열에서 "수기입력" 위치 (입력칸 HTML 또는 글자)
+	var HNDG_INPUT_SEL = 'input.itm-inpt-hndg-inp';  // 수기입력 입력칸
+	var MANUAL_COL_INPUT_SEL = 'input.manual-col-input';  // 수기 추가 입력칸 (manual-add-column.js)
 
 	var collapsed = false;   // 기본 펼침
-	var emptyCount = 0;      // 현재 그리드(선택된 BL 그룹)의 항목내용 없는 행 수
+	var emptyCount = 0;      // 현재 그리드(선택된 BL 그룹)의 항목내용·수기입력·수기 추가 모두 없는 행 수
 
 	// 숨김 CSS 는 이 화면에서만 필요하므로 공용 CSS 파일 대신 여기서 넣는다.
 	$('<style type="text/css">'
@@ -49,6 +60,30 @@
 		return $.trim(v === undefined || v === null ? '' : String(v)) === '';
 	}
 
+	// 행의 수기입력 값 : 입력칸이 있으면 현재 입력값, 없으면 원본 데이터 [4]의 글자
+	function hndgText(node, d) {
+		var $inp = $(node).find(HNDG_INPUT_SEL);
+		if ($inp.length > 0) {
+			return $inp.val();
+		}
+		var raw = d ? d[HNDG_DATA_IDX] : '';
+		if (raw === undefined || raw === null) { return ''; }
+		raw = String(raw);
+		return raw.indexOf('<') > -1 ? $('<div>').html(raw).text() : raw;
+	}
+
+	// 행의 수기 추가 입력칸 중 값이 있는 칸이 있는지
+	function hasManualColValue(node) {
+		var found = false;
+		$(node).find(MANUAL_COL_INPUT_SEL).each(function () {
+			if (!isEmptyCtt($(this).val())) {
+				found = true;
+				return false;
+			}
+		});
+		return found;
+	}
+
 	function updateButton() {
 		var $btn = $('#btnToggleEmptyCtt');
 		if (collapsed) {
@@ -58,14 +93,16 @@
 		}
 	}
 
-	// 그리드가 새로 그려질 때마다 항목내용 없는 행 표시를 다시 붙인다.
+	// 그리드가 새로 그려질 때마다(그리고 접을 때) 항목내용·수기입력·수기 추가 모두 없는 행 표시를 다시 붙인다.
 	// (BL 탭 이동·재조회 시 fn_setSanctionRst 의 clear/rows.add → draw,
 	//  "수기 추가" 컬럼 추가/삭제 시 manual-add-column.js 의 destroy 후 재생성 → draw)
 	function markEmptyRows(api) {
 		var cnt = 0;
 		api.rows().every(function () {
 			var d = this.data();
-			var empty = isEmptyCtt(d ? d[CTT_DATA_IDX] : '');
+			var empty = isEmptyCtt(d ? d[CTT_DATA_IDX] : '')
+				&& isEmptyCtt(hndgText(this.node(), d))
+				&& !hasManualColValue(this.node());
 			$(this.node()).toggleClass(EMPTY_ROW_CLASS, empty);
 			if (empty) { cnt++; }
 		});
@@ -81,6 +118,10 @@
 
 	function setCollapsed(on) {
 		collapsed = on;
+		// 접을 때 다시 판정 : 펼친 상태에서 새로 입력한 수기입력·수기 추가 반영
+		if (on && $.fn.dataTable.isDataTable('#' + TABLE_ID)) {
+			markEmptyRows($('#' + TABLE_ID).DataTable());
+		}
 		$area().toggleClass(COLLAPSED_CLASS, on);
 		// 숨겨질 행의 입력칸에 포커스가 있으면 풀어준다 (onchange 로 입력값은 그대로 반영됨)
 		if (on) {
